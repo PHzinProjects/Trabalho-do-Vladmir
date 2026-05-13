@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador de Robô Aspirador</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0d0d14;
+    color: #e8e4f0;
+    font-family: 'Courier New', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px;
+    overflow-x: hidden;
+  }
+
+  h1 {
+    font-size: 13px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: #6a5acd;
+    margin-bottom: 4px;
+  }
+
+  .subtitle {
+    font-size: 11px;
+    color: #555;
+    letter-spacing: 0.1em;
+    margin-bottom: 24px;
+  }
+
+  .layout {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    max-width: 960px;
+  }
+
+  .room-wrap {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  #room {
+    border: 2px solid #2a2040;
+    background: #111118;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(100, 80, 200, 0.12);
+    cursor: crosshair;
+  }
+
+  .dirt-particle {
+    position: absolute;
+    border-radius: 50%;
+    background: #4a3a20;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+
+  .cleaned-cell {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(80, 200, 120, 0.06);
+  }
+
+  #robot {
+    position: absolute;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #9080ff, #5040c0);
+    border: 2px solid #7060e0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: translate(-50%, -50%);
+    transition: left 0.08s linear, top 0.08s linear;
+    z-index: 10;
+    box-shadow: 0 0 20px rgba(120, 100, 255, 0.4);
+  }
+
+  .robot-eye {
+    width: 6px;
+    height: 6px;
+    background: #fff;
+    border-radius: 50%;
+    position: absolute;
+    top: 30%;
+    transform: translateX(-50%);
+  }
+
+  .robot-brush {
+    position: absolute;
+    bottom: -3px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 70%;
+    height: 4px;
+    background: #ff9040;
+    border-radius: 2px;
+  }
+
+  .robot-suction {
+    width: 40%;
+    height: 40%;
+    background: rgba(0,0,0,0.4);
+    border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,0.15);
+  }
+
+  .trail-dot {
+    position: absolute;
+    border-radius: 50%;
+    background: rgba(120,100,255,0.18);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    transition: opacity 1s;
+  }
+
+  .wall {
+    position: absolute;
+    background: #1e1830;
+    border: 1px solid #2a2040;
+    cursor: default;
+    z-index: 5;
+  }
+
+  .obstacle {
+    position: absolute;
+    background: #1a1a2a;
+    border: 1px solid #333;
+    border-radius: 4px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    cursor: default;
+  }
+
+  .panel {
+    background: #0f0f1a;
+    border: 1px solid #1e1830;
+    border-radius: 8px;
+    padding: 16px;
+    min-width: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .panel-section {
+    border-bottom: 1px solid #1a1830;
+    padding-bottom: 14px;
+  }
+
+  .panel-section:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .section-title {
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #444;
+    margin-bottom: 10px;
+  }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+
+  .stat-label { color: #666; }
+  .stat-val {
+    color: #a090ff;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .battery-bar {
+    height: 6px;
+    background: #1a1830;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 4px;
+  }
+
+  .battery-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #40c060, #60e080);
+    border-radius: 3px;
+    transition: width 0.5s;
+  }
+
+  .dirt-bar {
+    height: 6px;
+    background: #1a1830;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 4px;
+  }
+
+  .dirt-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #c08040, #e0a060);
+    border-radius: 3px;
+    transition: width 0.5s;
+  }
+
+  .mode-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid #2a2040;
+    background: #0a0a14;
+  }
+
+  .mode-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #444;
+  }
+
+  .mode-dot.active { background: #60e080; box-shadow: 0 0 6px #60e080; }
+  .mode-dot.charging { background: #e0c040; box-shadow: 0 0 6px #e0c040; }
+  .mode-dot.stuck { background: #e04040; box-shadow: 0 0 6px #e04040; }
+
+  button {
+    background: #1a1430;
+    border: 1px solid #2a2050;
+    color: #a090ff;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    padding: 8px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: background 0.15s, border-color 0.15s;
+    width: 100%;
+    margin-bottom: 6px;
+  }
+
+  button:hover { background: #231940; border-color: #5040c0; }
+  button:active { background: #2a2050; }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  button.danger { color: #ff6060; border-color: #402020; background: #180a0a; }
+  button.danger:hover { background: #251010; border-color: #802020; }
+
+  .algo-select {
+    background: #0f0f1a;
+    border: 1px solid #2a2040;
+    color: #a090ff;
+    font-family: inherit;
+    font-size: 11px;
+    padding: 7px 10px;
+    border-radius: 4px;
+    width: 100%;
+    margin-bottom: 8px;
+    cursor: pointer;
+  }
+
+  .log-box {
+    background: #080810;
+    border: 1px solid #141428;
+    border-radius: 4px;
+    padding: 8px;
+    height: 100px;
+    overflow-y: auto;
+    font-size: 10px;
+    line-height: 1.6;
+    color: #556;
+  }
+
+  .log-entry { color: #6a5acd; }
+  .log-entry.warn { color: #c08040; }
+  .log-entry.ok { color: #40a060; }
+
+  .spark {
+    position: absolute;
+    pointer-events: none;
+    border-radius: 50%;
+    z-index: 20;
+    transform: translate(-50%, -50%);
+    animation: sparkAnim 0.4s ease-out forwards;
+  }
+
+  @keyframes sparkAnim {
+    0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0); }
+  }
+
+  .charging-station {
+    position: absolute;
+    background: #1a1430;
+    border: 1.5px solid #5040c0;
+    border-radius: 6px;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    box-shadow: 0 0 10px rgba(80, 60, 200, 0.3);
+    cursor: default;
+  }
+
+  .coverage-label {
+    font-size: 11px;
+    color: #556;
+    margin-top: 2px;
+  }
+
+  .noise-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0.03;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+</style>
+</head>
+<body>
+
+<h1>Robô Aspirador — Simulador</h1>
+<p class="subtitle">clique no chão para adicionar sujeira · arraste obstáculos</p>
+
+<div class="layout">
+  <div class="room-wrap">
+    <div id="room">
+      <div class="noise-overlay"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-section">
+      <div class="section-title">Status</div>
+      <div class="stat-row">
+        <span class="stat-label">Modo</span>
+        <div class="mode-indicator">
+          <div class="mode-dot" id="modeDot"></div>
+          <span id="modeLabel">Idle</span>
+        </div>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Bateria</span>
+        <span class="stat-val" id="batteryVal">100%</span>
+      </div>
+      <div class="battery-bar">
+        <div class="battery-fill" id="batteryBar" style="width:100%"></div>
+      </div>
+      <div class="stat-row" style="margin-top:10px">
+        <span class="stat-label">Reservatório</span>
+        <span class="stat-val" id="dirtVal">0%</span>
+      </div>
+      <div class="dirt-bar">
+        <div class="dirt-fill" id="dirtBar" style="width:0%"></div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Estatísticas</div>
+      <div class="stat-row">
+        <span class="stat-label">Área limpa</span>
+        <span class="stat-val" id="coveragePct">0%</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Sujeira coletada</span>
+        <span class="stat-val" id="dirtCollected">0</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Distância</span>
+        <span class="stat-val" id="distance">0 m</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Velocidade</span>
+        <span class="stat-val" id="speedVal">— cm/s</span>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Algoritmo</div>
+      <select class="algo-select" id="algoSelect">
+        <option value="random">Aleatório (Roomba clássico)</option>
+        <option value="spiral">Espiral expansiva</option>
+        <option value="zigzag">Zigue-zague sistemático</option>
+        <option value="wall">Seguidor de parede</option>
+      </select>
+      <div class="stat-row">
+        <span class="stat-label">Sensores ativos</span>
+        <span class="stat-val" id="sensorCount">4</span>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Controles</div>
+      <button id="btnStart">▶ Iniciar Limpeza</button>
+      <button id="btnPause" disabled>⏸ Pausar</button>
+      <button id="btnCharge" disabled>⚡ Retornar à base</button>
+      <button id="btnAddDirt">+ Espalhar sujeira</button>
+      <button id="btnReset" class="danger">↺ Reiniciar</button>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Log do sistema</div>
+      <div class="log-box" id="logBox"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const ROOM_W = 560, ROOM_H = 420;
+const ROBOT_R = 20;
+const CELL = 20;
+const COLS = Math.floor(ROOM_W / CELL);
+const ROWS = Math.floor(ROOM_H / CELL);
+
+const room = document.getElementById('room');
+room.style.width = ROOM_W + 'px';
+room.style.height = ROOM_H + 'px';
+
+const robotEl = document.getElementById('robot') || (() => {
+  const el = document.createElement('div');
+  el.id = 'robot';
+  el.innerHTML = `<div class="robot-suction"></div><div class="robot-eye" style="left:35%"></div><div class="robot-eye" style="left:65%"></div><div class="robot-brush"></div>`;
+  room.appendChild(el);
+  return el;
+})();
+
+const size = ROBOT_R * 2;
+robotEl.style.width = size + 'px';
+robotEl.style.height = size + 'px';
+
+const chargerEl = document.createElement('div');
+chargerEl.className = 'charging-station';
+chargerEl.style.width = '36px';
+chargerEl.style.height = '36px';
+chargerEl.style.left = '16px';
+chargerEl.style.top = '16px';
+chargerEl.textContent = '⚡';
+room.appendChild(chargerEl);
+
+const CHARGER_X = 34, CHARGER_Y = 34;
+
+let state = {
+  x: CHARGER_X, y: CHARGER_Y,
+  angle: Math.random() * Math.PI * 2,
+  speed: 1.8,
+  running: false,
+  paused: false,
+  charging: false,
+  battery: 100,
+  dirtTank: 0,
+  dirtCollected: 0,
+  distancePx: 0,
+  algo: 'random',
+  spiralR: 0, spiralAngle: 0,
+  zigRow: 0, zigDir: 1, zigTarget: 0,
+  wallPhase: 0,
+  stuckTimer: 0,
+  returnMode: false,
+  visited: new Set(),
+  dirt: [],
+  trails: [],
+  tickCount: 0,
+};
+
+function cellKey(x, y) {
+  return `${Math.floor(x/CELL)},${Math.floor(y/CELL)}`;
+}
+
+function log(msg, type='') {
+  const box = document.getElementById('logBox');
+  const d = document.createElement('div');
+  d.className = 'log-entry ' + type;
+  const t = new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  d.textContent = `[${t}] ${msg}`;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+  if (box.children.length > 80) box.removeChild(box.firstChild);
+}
+
+function spawnDirt(n, cx, cy) {
+  for (let i = 0; i < n; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const r = cx !== undefined ? Math.random() * 60 : Math.random() * (Math.min(ROOM_W, ROOM_H) / 2 - 20);
+    const x = cx !== undefined ? cx + Math.cos(angle) * r : ROOM_W/2 + Math.cos(angle) * r;
+    const y = cy !== undefined ? cy + Math.sin(angle) * r : ROOM_H/2 + Math.sin(angle) * r;
+    if (x < 8 || x > ROOM_W-8 || y < 8 || y > ROOM_H-8) continue;
+    const s = 3 + Math.random() * 5;
+    const el = document.createElement('div');
+    el.className = 'dirt-particle';
+    el.style.width = s + 'px';
+    el.style.height = s + 'px';
+    el.style.left = (x - s/2) + 'px';
+    el.style.top = (y - s/2) + 'px';
+    const lightness = 25 + Math.random() * 20;
+    el.style.background = `hsl(30,${40 + Math.random()*20}%,${lightness}%)`;
+    room.appendChild(el);
+    state.dirt.push({ x, y, s, el, picked: false });
+  }
+}
+
+function spreadDirt() {
+  spawnDirt(30 + Math.floor(Math.random() * 30));
+  log('Sujeira espalhada no ambiente', 'warn');
+}
+
+spreadDirt();
+
+function updateRobotPos() {
+  robotEl.style.left = state.x + 'px';
+  robotEl.style.top = state.y + 'px';
+  robotEl.style.transform = `translate(-50%, -50%) rotate(${state.angle}rad)`;
+}
+
+updateRobotPos();
+
+function addTrail() {
+  if (state.tickCount % 4 !== 0) return;
+  const dot = document.createElement('div');
+  dot.className = 'trail-dot';
+  dot.style.left = state.x + 'px';
+  dot.style.top = state.y + 'px';
+  const s = 6 + Math.random() * 4;
+  dot.style.width = s + 'px';
+  dot.style.height = s + 'px';
+  dot.style.zIndex = 2;
+  room.insertBefore(dot, room.firstChild);
+  state.trails.push({ el: dot, age: 0 });
+  if (state.trails.length > 120) {
+    const old = state.trails.shift();
+    old.el.remove();
+  }
+}
+
+function markClean() {
+  const key = cellKey(state.x, state.y);
+  if (!state.visited.has(key)) {
+    state.visited.add(key);
+    const cx = Math.floor(state.x / CELL) * CELL;
+    const cy = Math.floor(state.y / CELL) * CELL;
+    const cell = document.createElement('div');
+    cell.className = 'cleaned-cell';
+    cell.style.left = cx + 'px';
+    cell.style.top = cy + 'px';
+    cell.style.width = CELL + 'px';
+    cell.style.height = CELL + 'px';
+    cell.style.zIndex = 1;
+    room.insertBefore(cell, room.firstChild);
+  }
+}
+
+function collectDirt() {
+  if (state.dirtTank >= 100) return;
+  for (const d of state.dirt) {
+    if (d.picked) continue;
+    const dx = d.x - state.x, dy = d.y - state.y;
+    if (Math.sqrt(dx*dx + dy*dy) < ROBOT_R + d.s) {
+      d.picked = true;
+      d.el.style.opacity = '0';
+      setTimeout(() => d.el.remove(), 300);
+      state.dirtCollected++;
+      state.dirtTank = Math.min(100, state.dirtTank + 2.5);
+      spawnSpark(d.x, d.y);
+    }
+  }
+  state.dirt = state.dirt.filter(d => !d.picked);
+}
+
+function spawnSpark(x, y) {
+  for (let i = 0; i < 3; i++) {
+    const s = document.createElement('div');
+    s.className = 'spark';
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 8 + Math.random() * 12;
+    s.style.setProperty('--dx', (Math.cos(ang)*dist)+'px');
+    s.style.setProperty('--dy', (Math.sin(ang)*dist)+'px');
+    s.style.left = x + 'px';
+    s.style.top = y + 'px';
+    s.style.width = (3+Math.random()*3) + 'px';
+    s.style.height = s.style.width;
+    s.style.background = `hsl(${40 + Math.random()*30}, 100%, 70%)`;
+    room.appendChild(s);
+    setTimeout(() => s.remove(), 420);
+  }
+}
+
+function wallBounce() {
+  let bounced = false;
+  if (state.x - ROBOT_R < 2) { state.x = ROBOT_R + 2; state.angle = Math.PI - state.angle; bounced = true; }
+  if (state.x + ROBOT_R > ROOM_W - 2) { state.x = ROOM_W - ROBOT_R - 2; state.angle = Math.PI - state.angle; bounced = true; }
+  if (state.y - ROBOT_R < 2) { state.y = ROBOT_R + 2; state.angle = -state.angle; bounced = true; }
+  if (state.y + ROBOT_R > ROOM_H - 2) { state.y = ROOM_H - ROBOT_R - 2; state.angle = -state.angle; bounced = true; }
+  if (bounced) state.stuckTimer++;
+  return bounced;
+}
+
+function algoStep() {
+  const algo = state.algo;
+  if (algo === 'random') {
+    if (Math.random() < 0.02) state.angle += (Math.random() - 0.5) * 1.5;
+    state.stuckTimer = 0;
+
+  } else if (algo === 'spiral') {
+    state.spiralR += 0.012;
+    state.spiralAngle += 0.06;
+    const tx = ROOM_W/2 + Math.cos(state.spiralAngle) * state.spiralR * 10;
+    const ty = ROOM_H/2 + Math.sin(state.spiralAngle) * state.spiralR * 10;
+    state.angle = Math.atan2(ty - state.y, tx - state.x);
+    if (state.spiralR > 25) { state.spiralR = 0; state.spiralAngle = 0; }
+
+  } else if (algo === 'zigzag') {
+    if (state.zigTarget === 0) state.zigTarget = ROOM_W - ROBOT_R - 2;
+    const targetX = state.zigDir > 0 ? (ROOM_W - ROBOT_R - 4) : (ROBOT_R + 4);
+    const targetY = ROBOT_R + 4 + state.zigRow * 36;
+    const dx = targetX - state.x, dy = targetY - state.y;
+    state.angle = Math.atan2(dy, dx);
+    if (Math.abs(dx) < 4 && Math.abs(dy) < 4) {
+      state.zigDir *= -1;
+      state.zigRow++;
+      if (state.zigRow * 36 > ROOM_H - 60) state.zigRow = 0;
+    }
+
+  } else if (algo === 'wall') {
+    if (state.wallPhase === 0) {
+      state.angle += 0.03;
+      const nx = state.x + Math.cos(state.angle) * state.speed;
+      const ny = state.y + Math.sin(state.angle) * state.speed;
+      const nearWall = nx - ROBOT_R < 30 || nx + ROBOT_R > ROOM_W - 30 || ny - ROBOT_R < 30 || ny + ROBOT_R > ROOM_H - 30;
+      if (nearWall) { state.wallPhase = 1; }
+    } else {
+      const atWall = wallBounce();
+      if (!atWall) state.wallPhase = 0;
+    }
+  }
+}
+
+function returnToCharger() {
+  const dx = CHARGER_X - state.x, dy = CHARGER_Y - state.y;
+  const dist = Math.sqrt(dx*dx + dy*dy);
+  if (dist < 8) {
+    state.charging = true;
+    state.returnMode = false;
+    state.running = false;
+    setMode('charging');
+    log('Robô na base. Carregando...', 'ok');
+    chargeLoop();
+    return;
+  }
+  state.angle = Math.atan2(dy, dx);
+}
+
+function chargeLoop() {
+  if (!state.charging) return;
+  state.battery = Math.min(100, state.battery + 0.5);
+  updateUI();
+  if (state.battery >= 100) {
+    state.charging = false;
+    state.dirtTank = 0;
+    log('Carregamento completo! Pronto para limpar.', 'ok');
+    setMode('idle');
+    document.getElementById('btnStart').disabled = false;
+    document.getElementById('btnCharge').disabled = true;
+  } else {
+    setTimeout(chargeLoop, 50);
+  }
+}
+
+function setMode(m) {
+  const dot = document.getElementById('modeDot');
+  const label = document.getElementById('modeLabel');
+  dot.className = 'mode-dot';
+  if (m === 'running') { dot.classList.add('active'); label.textContent = 'Limpando'; }
+  else if (m === 'charging') { dot.classList.add('charging'); label.textContent = 'Carregando'; }
+  else if (m === 'stuck') { dot.classList.add('stuck'); label.textContent = 'Bloqueado'; }
+  else if (m === 'returning') { dot.classList.add('charging'); label.textContent = 'Retornando'; }
+  else { label.textContent = 'Ocioso'; }
+}
+
+function updateUI() {
+  const bat = Math.round(state.battery);
+  document.getElementById('batteryVal').textContent = bat + '%';
+  document.getElementById('batteryBar').style.width = bat + '%';
+  document.getElementById('batteryBar').style.background = bat > 30 ? 'linear-gradient(90deg,#40c060,#60e080)' : 'linear-gradient(90deg,#c04040,#e06060)';
+
+  const dirt = Math.round(state.dirtTank);
+  document.getElementById('dirtVal').textContent = dirt + '%';
+  document.getElementById('dirtBar').style.width = dirt + '%';
+
+  const total = COLS * ROWS;
+  const pct = Math.round(state.visited.size / total * 100);
+  document.getElementById('coveragePct').textContent = pct + '%';
+  document.getElementById('dirtCollected').textContent = state.dirtCollected;
+  document.getElementById('distance').textContent = Math.round(state.distancePx / 100) + ' m';
+  document.getElementById('speedVal').textContent = Math.round(state.speed * 30) + ' cm/s';
+}
+
+let animFrame;
+function tick() {
+  if (!state.running && !state.returnMode) return;
+  state.tickCount++;
+
+  if (state.returnMode) {
+    returnToCharger();
+  } else {
+    algoStep();
+  }
+
+  const prevX = state.x, prevY = state.y;
+  state.x += Math.cos(state.angle) * state.speed;
+  state.y += Math.sin(state.angle) * state.speed;
+
+  wallBounce();
+
+  const moved = Math.sqrt((state.x-prevX)**2 + (state.y-prevY)**2);
+  state.distancePx += moved;
+
+  collectDirt();
+  addTrail();
+  markClean();
+
+  state.battery = Math.max(0, state.battery - 0.003);
+  if (state.battery <= 0) {
+    state.running = false;
+    setMode('stuck');
+    log('Bateria esgotada!', 'warn');
+    updateUI();
+    return;
+  }
+
+  if (state.dirtTank >= 100) {
+    state.running = false;
+    state.returnMode = true;
+    setMode('returning');
+    log('Reservatório cheio. Retornando...', 'warn');
+  }
+
+  if (state.battery < 15 && !state.returnMode && !state.charging) {
+    state.running = false;
+    state.returnMode = true;
+    setMode('returning');
+    log('Bateria fraca. Retornando à base...', 'warn');
+  }
+
+  updateRobotPos();
+  if (state.tickCount % 30 === 0) updateUI();
+
+  animFrame = requestAnimationFrame(tick);
+}
+
+document.getElementById('btnStart').addEventListener('click', () => {
+  if (state.charging) return;
+  state.running = true;
+  state.paused = false;
+  state.returnMode = false;
+  state.algo = document.getElementById('algoSelect').value;
+  setMode('running');
+  log('Iniciando limpeza — algoritmo: ' + document.getElementById('algoSelect').options[document.getElementById('algoSelect').selectedIndex].text);
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnPause').disabled = false;
+  document.getElementById('btnCharge').disabled = false;
+  cancelAnimationFrame(animFrame);
+  tick();
+});
+
+document.getElementById('btnPause').addEventListener('click', () => {
+  if (state.paused) {
+    state.running = true;
+    state.paused = false;
+    document.getElementById('btnPause').textContent = '⏸ Pausar';
+    setMode('running');
+    log('Retomando limpeza');
+    tick();
+  } else {
+    state.running = false;
+    state.paused = true;
+    document.getElementById('btnPause').textContent = '▶ Retomar';
+    setMode('idle');
+    log('Pausado');
+    cancelAnimationFrame(animFrame);
+  }
+});
+
+document.getElementById('btnCharge').addEventListener('click', () => {
+  state.running = false;
+  state.returnMode = true;
+  cancelAnimationFrame(animFrame);
+  setMode('returning');
+  log('Retornando à base manualmente');
+  animFrame = requestAnimationFrame(tick);
+});
+
+document.getElementById('btnAddDirt').addEventListener('click', () => {
+  spreadDirt();
+});
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  cancelAnimationFrame(animFrame);
+  document.querySelectorAll('.dirt-particle, .cleaned-cell, .trail-dot, .spark').forEach(el => el.remove());
+  state = {
+    x: CHARGER_X, y: CHARGER_Y,
+    angle: Math.random() * Math.PI * 2,
+    speed: 1.8,
+    running: false, paused: false, charging: false,
+    battery: 100, dirtTank: 0, dirtCollected: 0,
+    distancePx: 0,
+    algo: document.getElementById('algoSelect').value,
+    spiralR: 0, spiralAngle: 0,
+    zigRow: 0, zigDir: 1, zigTarget: 0,
+    wallPhase: 0, stuckTimer: 0,
+    returnMode: false,
+    visited: new Set(),
+    dirt: [],
+    trails: [],
+    tickCount: 0,
+  };
+  updateRobotPos();
+  setMode('idle');
+  updateUI();
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnPause').disabled = true;
+  document.getElementById('btnCharge').disabled = true;
+  document.getElementById('btnPause').textContent = '⏸ Pausar';
+  document.getElementById('logBox').innerHTML = '';
+  log('Sistema reiniciado');
+  spreadDirt();
+});
+
+room.addEventListener('click', (e) => {
+  const rect = room.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  spawnDirt(8 + Math.floor(Math.random() * 10), x, y);
+});
+
+document.getElementById('algoSelect').addEventListener('change', (e) => {
+  state.algo = e.target.value;
+  state.spiralR = 0; state.spiralAngle = 0;
+  state.zigRow = 0; state.zigDir = 1;
+  state.wallPhase = 0;
+});
+
+document.getElementById('sensorCount').textContent = '8';
+
+log('Sistema inicializado. Pronto.');
+log('Clique no chão para adicionar sujeira.', 'warn');
+updateUI();
+setMode('idle');
+</script>
+</body>
+</html>
